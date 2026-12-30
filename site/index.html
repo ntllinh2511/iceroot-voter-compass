@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IceRoot Voter Compass (testnet)</title>
+<meta name="description" content="Measured reward-sharing data for every active IceRoot testnet validator, from the public indexer. No ranking, no scores: the numbers and the formulas.">
+<style>
+:root{
+  --bg:#f7f8fa;--card:#fff;--ink:#16202b;--muted:#5b6876;--line:#dfe4ea;--accent:#1f6feb;
+  --good:#1a7f37;--warn:#9a6700;--bad:#cf222e;--chip:#eef2f6;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0e1116;--card:#161b22;--ink:#e6edf3;--muted:#8d96a0;--line:#2a313b;--accent:#4c9aff;
+  --good:#3fb950;--warn:#d29922;--bad:#f85149;--chip:#21262d;}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--accent)}
+header,main,footer{max-width:1440px;margin:0 auto;padding:0 20px}
+header{padding-top:28px}
+h1{font-size:26px;margin:0 0 4px}
+h2{font-size:19px;margin:32px 0 10px}
+h3{font-size:16px;margin:20px 0 6px}
+.sub{color:var(--muted);margin:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin:16px 0}
+.notice{border-left:4px solid var(--accent)}
+.stats{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0 0}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-width:130px}
+.stat b{display:block;font-size:18px}
+.stat span{color:var(--muted);font-size:13px}
+.controls{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin:8px 0}
+.controls label{display:flex;gap:6px;align-items:center;cursor:pointer}
+input[type=search],input[type=text]{padding:7px 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);font:inherit}
+input[type=text]{width:min(640px,100%)}
+button{padding:7px 14px;border:1px solid var(--accent);background:var(--accent);color:#fff;border-radius:6px;font:inherit;cursor:pointer}
+button:disabled{opacity:.6;cursor:wait}
+.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:6px 8px;font-size:14px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap;vertical-align:top}
+th{position:sticky;top:0;white-space:normal;vertical-align:bottom;background:var(--card);font-size:13px;color:var(--muted);cursor:pointer;user-select:none}
+th[aria-sort=ascending]::after{content:" ▲"}
+th[aria-sort=descending]::after{content:" ▼"}
+th.l,td.l{text-align:left}
+tr.line td{border-bottom:2px dashed var(--muted)}
+td small{display:block;color:var(--muted);font-size:12px}
+.good{color:var(--good)}.warn{color:var(--warn)}.bad{color:var(--bad)}.muted{color:var(--muted)}
+.chip{display:inline-block;background:var(--chip);border-radius:10px;padding:0 7px;font-size:12px;margin-left:4px}
+details{margin:10px 0}
+summary{cursor:pointer;font-weight:600}
+code{background:var(--chip);padding:1px 5px;border-radius:4px;font-size:13px}
+pre{background:var(--chip);padding:10px;border-radius:6px;overflow-x:auto;font-size:13px}
+footer{color:var(--muted);font-size:13px;padding-bottom:40px}
+.cols2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media (max-width:820px){.cols2{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <h1>IceRoot Voter Compass <span class="chip">testnet</span></h1>
+  <p class="sub">What each active validator declared, what it actually paid its voters, and what a vote there earns: measured on chain by the public indexer.</p>
+  <div class="stats" id="stats"></div>
+</header>
+<main>
+  <div class="card notice">
+    <b>Fair by construction.</b> This page does not rank, score or recommend validators. The table follows the chain's own rank order; you can sort by any column. Every number is copied from the public indexer or computed by a formula shown under <a href="#method">How the numbers are made</a>, the same for every validator.
+    <br><b>Disclosure:</b> built by the operator of the validator <code>budfoxpro</code>. Its row is computed exactly like every other row. The code and the data are open: <a href="https://github.com/ntllinh2511/iceroot-voter-compass">source</a> · <a href="data.json">data.json</a>.
+  </div>
+
+  <h2>Check your vote</h2>
+  <div class="card">
+    <p class="sub" style="margin-bottom:8px">Paste a voting address. The page reads your current vote and balance straight from the public indexer and relay in your browser. Nothing is sent anywhere else, and no wallet connection is needed.</p>
+    <form id="lookup" class="controls">
+      <input type="text" id="addr" placeholder="tice1…" autocomplete="off" spellcheck="false" aria-label="Voting address">
+      <button type="submit" id="lookupBtn">Check</button>
+    </form>
+    <div id="lookupOut"></div>
+  </div>
+
+  <h2>Active validators</h2>
+  <div class="controls">
+    <label><input type="checkbox" id="fSeated" checked> Seated only</label>
+    <label><input type="checkbox" id="fTerms"> Declared a reward share</label>
+    <input type="search" id="fName" placeholder="Filter by name" aria-label="Filter by name">
+    <span class="muted" id="count"></span>
+  </div>
+  <div class="tablewrap">
+    <table id="t">
+      <thead><tr>
+        <th data-k="rank">Rank</th>
+        <th class="l" data-k="name">Validator</th>
+        <th data-k="weight" title="Vote weight at the latest round snapshot">Weight</th>
+        <th data-k="voters">Voters</th>
+        <th data-k="seat_margin" title="Seated: weight above the first validator outside the seats. Not seated: weight needed to reach the last seat (negative).">Seat margin</th>
+        <th data-k="share" title="Reward share in force now, and a declared change that has not started yet">Share</th>
+        <th data-k="ratio" title="Credited ÷ owed over the closed intervals of the last 30 days">Paid (30 d)</th>
+        <th data-k="measured" title="ROOT credited to voters per unit of weight per day, closed intervals of the last 30 days (indexer per_weight_ppb)">Measured / weight / day</th>
+        <th data-k="estimate" title="Declared share × estimated daily forging payout ÷ current weight. An estimate, not a promise.">Estimate / weight / day</th>
+        <th data-k="production" title="Blocks forged ÷ slots assigned, last 30 days">Produced</th>
+      </tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+  <p class="muted" style="font-size:13px">The dashed line is the seat line. A validator outside the seats forges no blocks, so a vote there earns nothing until it is seated.</p>
+
+  <h2 id="method">How the numbers are made</h2>
+  <div class="card">
+    <p>Source: the public testnet indexer <code id="src"></code>. Data refreshes about once an hour; the stamp at the top names the block it was read at.</p>
+    <ul>
+      <li><b>Weight, voters, rank, seat, production, payouts</b>: copied from <code>/validator/snapshot</code>, the record the wallets' vote library reads.</li>
+      <li><b>Share</b>: the <code>in_force</code> entry of <code>/validator/terms</code>. A later declaration that has not taken effect yet is shown with an arrow and its start time. A declaration takes effect at the first interval start at least 24 hours after it.</li>
+      <li><b>Paid (30 d)</b> = <code>credited ÷ expected</code> over the closed intervals of the last 30 days. "No closed interval" means no interval has finished its receipt window yet: it is not a grade.</li>
+      <li><b>Measured / weight / day</b> = <code>per_weight_ppb ÷ 10⁹</code>: what voters were really credited per unit of weight per day. It is history: it was measured at the weights of past intervals.</li>
+      <li><b>Estimate / weight / day</b> = <code>share × daily payout ÷ current weight</code>, where <code>daily payout = forged in 30 d ÷ seated days (max 30) × block reward of the current rank × 0.9</code>. The block reward is 1.8, 1.9, 2.0, 2.1 or 2.2 ROOT by seated rank (<code>economics.md</code>), and 10% of it goes to the two protocol funds. Fees are left out. It assumes the validator keeps forging at the same rate and pays in full; it falls when more weight arrives.</li>
+      <li><b>Seat margin</b>: weight minus the weight of rank <span class="seatsN"></span>+1 for a seated validator; weight minus the weight of rank <span class="seatsN"></span> for one outside.</li>
+    </ul>
+    <h3>Known limits</h3>
+    <ul>
+      <li>A validator that has resigned but still holds its seat is listed with its status: it keeps forging until it is replaced, and its owed amount can read as fully paid while it stays (<a href="https://github.com/iceroot-network/heartwood-core/issues/320">heartwood-core#320</a>).</li>
+      <li>Rows marked <span class="chip">short history</span> have been seated for less than 7 days: their estimates rest on few blocks.</li>
+      <li>The indexer's "self-funded vote share" is kept in <code>data.json</code> but not shown or used. Today it counts every voter who received any transfer from the validator's account, reward payouts included, so a validator that pays its voters from its own account looks self-funded (<a href="https://github.com/iceroot-network/heartwood-core/issues/322">heartwood-core#322</a>).</li>
+      <li>Testnet ROOT has no value. This page measures behaviour, not money.</li>
+    </ul>
+  </div>
+
+  <h2 id="how">How to vote</h2>
+  <div class="cols2">
+    <div class="card">
+      <h3>English</h3>
+      <ol>
+        <li>Install the IceRoot <b>Desktop Wallet</b> and open a signing wallet with testnet ROOT (a validator account cannot vote).</li>
+        <li>Choose <b>Start voting</b> (or <b>Change Vote</b>), then <b>Vote for validators</b>.</li>
+        <li>Pick <b>20 to 53 validators</b>. The wallet splits your weight evenly, at most 5% of your balance each.</li>
+        <li><b>Review transaction</b>, check the split, then <b>Sign and send</b>. A new vote replaces the old one; voting does not lock your balance.</li>
+      </ol>
+      <p class="muted">Official guide: <a href="https://docs.iceroot.com/wallets/desktop/#manage-a-vote">docs.iceroot.com</a>.</p>
+    </div>
+    <div class="card" lang="vi">
+      <h3>Tiếng Việt</h3>
+      <ol>
+        <li>Cài <b>Desktop Wallet</b> của IceRoot và mở ví ký có tROOT testnet (ví validator không bầu được).</li>
+        <li>Chọn <b>Start voting</b> (hoặc <b>Change Vote</b>), rồi <b>Vote for validators</b>.</li>
+        <li>Chọn <b>20 đến 53 validator</b>. Ví chia đều phiếu, mỗi validator tối đa 5% số dư của bạn.</li>
+        <li>Bấm <b>Review transaction</b>, kiểm tra cách chia, rồi <b>Sign and send</b>. Phiếu mới thay phiếu cũ; bầu không khoá số dư.</li>
+      </ol>
+      <p class="muted">Hướng dẫn chính thức: <a href="https://docs.iceroot.com/wallets/desktop/#manage-a-vote">docs.iceroot.com</a>.</p>
+    </div>
+  </div>
+</main>
+<footer>
+  <p>Community tool, not affiliated with or endorsed by the IceRoot team. MIT licence. Corrections welcome as GitHub issues.</p>
+</footer>
+
+<script>
+"use strict";
+const NET = {blockchain:"iceroot", network:"testnet"};
+const RELAY = "https://api-testnet.iceroot.com/api";
+let DATA = null, sortKey = "rank", sortDir = 1;
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const num = (x, d=0) => x == null ? "–" : x.toLocaleString("en-US", {minimumFractionDigits:d, maximumFractionDigits:d});
+const pct = (x, d=0) => x == null ? "–" : (x*100).toFixed(d) + "%";
+// A ratio below 1 is never printed as 100%: add decimals until it is not.
+const ratio = r => { if(r == null) return "–"; if(r >= 1) return "100%"; let d = r === 0 ? 0 : 1; while((r*100).toFixed(d).startsWith("100") && d < 6) d++; return (r*100).toFixed(d) + "%"; };
+const when = ms => new Date(ms).toISOString().slice(0,16).replace("T"," ") + " UTC";
+const MON = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const short = ms => { const d = new Date(ms); return `${MON[d.getUTCMonth()]} ${d.getUTCDate()}, ${String(d.getUTCHours()).padStart(2,"0")}:${String(d.getUTCMinutes()).padStart(2,"0")} UTC`; };
+
+function key(v, k){
+  switch(k){
+    case "share": return v.terms_now ? v.terms_now.share_bp : -1;
+    case "ratio": return v.paid_30 ? v.paid_30.ratio : -1;
+    case "measured": return v.paid_30?.per_weight_day ?? -1;
+    case "estimate": return v.est_per_weight_day ?? -1;
+    case "production": return v.assigned_30 ? v.forged_30 / v.assigned_30 : -1;
+    case "name": return v.name;
+    case "rank": return v.rank ?? 1e9;
+    default: return v[k] ?? -1e18;
+  }
+}
+
+function shareCell(v){
+  if(!v.terms_now && !v.terms_next) return '<span class="muted">none</span>';
+  let s = v.terms_now ? `${v.terms_now.share_bp/100}%<small>every ${v.terms_now.interval_days} d</small>` : '<span class="muted">none</span>';
+  if(v.terms_next) s += `<small title="from ${when(v.terms_next.from_ms)}">→ ${v.terms_next.share_bp/100}% ${short(v.terms_next.from_ms)}</small>`;
+  return s;
+}
+function paidCell(v){
+  if(!v.terms_now) return '<span class="muted">–</span>';
+  if(!v.paid_30) return '<span class="muted" title="No interval has finished its receipt window yet">none closed</span>';
+  const r = v.paid_30.ratio, cls = r >= 0.999 ? "good" : r >= 0.9 ? "warn" : "bad";
+  return `<span class="${cls}">${ratio(r)}</span><small>${v.paid_30.intervals} interval${v.paid_30.intervals===1?"":"s"}</small>`;
+}
+function estCell(v){
+  if(v.est_per_weight_day == null) return '<span class="muted">–</span>';
+  let s = num(v.est_per_weight_day, 3);
+  if(v.est_next_per_weight_day != null) s += `<small>→ ${num(v.est_next_per_weight_day, 3)}</small>`;
+  if(v.seated_days_30 < 7) s += '<small><span class="chip">short history</span></small>';
+  return s;
+}
+function prodCell(v){
+  if(!v.assigned_30) return '<span class="muted">–</span>';
+  const r = v.forged_30 / v.assigned_30, cls = r >= 0.99 ? "good" : r >= 0.95 ? "warn" : "bad";
+  return `<span class="${cls}">${ratio(r)}</span><small>${num(v.forged_30)} / ${num(v.assigned_30)}</small>`;
+}
+function nameCell(v){
+  const d = v.declaration;
+  const sub = d ? [d.operator, d.host, d.country].filter(Boolean).map(esc).join(" · ") : "";
+  const st = v.status !== "active" ? ` <span class="chip bad">${esc(v.status.replace("_"," "))}</span>` : "";
+  return `<b>${esc(v.name)}</b>${st}${sub?`<small>${sub}</small>`:""}`;
+}
+
+function render(){
+  const seated = $("#fSeated").checked, terms = $("#fTerms").checked, q = $("#fName").value.trim().toLowerCase();
+  let rows = DATA.validators.filter(v => (!seated || v.seated) && (!terms || v.terms_now || v.terms_next) && (!q || v.name.toLowerCase().includes(q)));
+  rows.sort((a,b) => { const x = key(a,sortKey), y = key(b,sortKey); return (x>y?1:x<y?-1:0) * sortDir || (a.rank??1e9)-(b.rank??1e9); });
+  const byRank = sortKey === "rank" && sortDir === 1;
+  $("#t tbody").innerHTML = rows.map(v => {
+    const line = byRank && v.rank === DATA.seats ? ' class="line"' : "";
+    const m = v.seat_margin;
+    return `<tr${line}>
+      <td>${v.rank ?? "–"}</td><td class="l">${nameCell(v)}</td>
+      <td>${num(v.weight)}</td><td>${num(v.voters)}</td>
+      <td class="${m==null?"":m<0?"bad":m<200?"warn":""}">${m==null?"–":(m>0?"+":"")+num(m)}</td>
+      <td>${shareCell(v)}</td><td>${paidCell(v)}</td>
+      <td>${v.paid_30?.per_weight_day==null?'<span class="muted">–</span>':num(v.paid_30.per_weight_day,3)}</td>
+      <td>${estCell(v)}</td><td>${prodCell(v)}</td></tr>`;
+  }).join("");
+  $("#count").textContent = `${rows.length} shown`;
+  document.querySelectorAll("#t th").forEach(th => th.setAttribute("aria-sort", th.dataset.k===sortKey ? (sortDir>0?"ascending":"descending") : "none"));
+}
+
+async function post(url, body){
+  const r = await fetch(url, {method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({network_identifier:NET, ...body})});
+  const j = await r.json().catch(() => ({}));
+  if(!r.ok) throw new Error(j.message || `HTTP ${r.status}`);
+  return j;
+}
+
+async function lookup(ev){
+  ev.preventDefault();
+  const addr = $("#addr").value.trim(), out = $("#lookupOut"), btn = $("#lookupBtn");
+  if(!/^tice1[02-9ac-hj-np-z]{20,}$/.test(addr)){ out.innerHTML = '<p class="bad">That does not look like a testnet address (tice1…).</p>'; return; }
+  btn.disabled = true; out.innerHTML = '<p class="muted">Reading…</p>';
+  try{
+    const votes = await post(DATA.indexer + "/search/votes", {voter: addr, limit: 1});
+    const last = votes.votes?.[0];
+    if(!last || !last.votes.length){ out.innerHTML = '<p>This address has no vote in force. See <a href="#how">How to vote</a> below.</p>'; return; }
+    const bal = await post(RELAY + "/account/balance", {account_identifier:{address: addr}});
+    const B = Number((bal.balances||[]).find(b => b.currency?.symbol==="ROOT" || b.currency?.symbol==="tROOT")?.value ?? bal.balances?.[0]?.value ?? 0) / 1e18;
+    const byName = Object.fromEntries(DATA.validators.map(v => [v.name, v]));
+    let est = 0, notSeated = 0, noTerms = 0, short = 0;
+    const rows = last.votes.map(e => {
+      const v = byName[e.validator], w = B * e.basis_points / 10000;
+      const flags = [];
+      if(!v){ flags.push('<span class="bad">not active</span>'); notSeated++; }
+      else{
+        if(!v.seated){ flags.push('<span class="bad">not seated: earns nothing now</span>'); notSeated++; }
+        if(!v.terms_now){ flags.push('<span class="warn">no reward share</span>'); noTerms++; }
+        if(v.paid_30 && v.paid_30.ratio < 0.999){ flags.push(`<span class="${v.paid_30.ratio<0.9?"bad":"warn"}">paid ${ratio(v.paid_30.ratio)} of what it owed</span>`); short++; }
+        if(v.terms_next) flags.push(`<span class="muted">share changes to ${v.terms_next.share_bp/100}% on ${when(v.terms_next.from_ms)}</span>`);
+      }
+      const e1 = v?.est_per_weight_day != null ? w * v.est_per_weight_day : 0; est += e1;
+      return `<tr><td class="l"><b>${esc(e.validator)}</b></td><td>${(e.basis_points/100).toFixed(2)}%</td><td>${num(w,2)}</td><td>${v?.est_per_weight_day!=null?num(e1,3):"–"}</td><td class="l">${flags.join("<br>")||'<span class="good">ok</span>'}</td></tr>`;
+    }).join("");
+    out.innerHTML = `
+      <p>Vote sent in block ${num(last.block_identifier.index)} (${when(last.timestamp)}) for <b>${last.votes.length}</b> validators. Balance now <b>${num(B,2)}</b> ROOT.
+      Estimated reward share at today's weights: about <b>${num(est,2)}</b> ROOT a day.
+      ${notSeated?`<br><span class="bad">${notSeated} of your picks are not seated.</span>`:""}
+      ${noTerms?`<br><span class="warn">${noTerms} declared no reward share.</span>`:""}
+      ${short?`<br><span class="warn">${short} paid less than they owed in the last 30 days.</span>`:""}</p>
+      <div class="tablewrap"><table><thead><tr><th class="l">Validator</th><th>Your share</th><th>Weight given</th><th>Est. ROOT / day</th><th class="l">Notes</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <p class="muted" style="font-size:13px">Weight given = balance × share, as the vote split rule says; balances above 5% of supply carry no weight. Estimates use the same formula as the table and change with every vote.</p>`;
+  }catch(err){
+    out.innerHTML = `<p class="bad">Could not read: ${esc(err.message)}. The public indexer may be busy; try again in a minute.</p>`;
+  }finally{ btn.disabled = false; }
+}
+
+async function main(){
+  DATA = await (await fetch("data.json", {cache:"no-cache"})).json();
+  const seated = DATA.validators.filter(v => v.seated), sharing = seated.filter(v => v.terms_now);
+  const paidFull = seated.filter(v => v.paid_30 && v.paid_30.ratio >= 0.999).length;
+  $("#stats").innerHTML = [
+    [num(DATA.block.index), `block · ${DATA.generated_utc.replace("T"," ").replace("Z"," UTC")}`],
+    [`${seated.length} / ${DATA.seats}`, "seats filled"],
+    [DATA.active, "active validators"],
+    [`${sharing.length}`, "seated with a reward share"],
+    [`${paidFull}`, "seated, paid in full (30 d)"],
+  ].map(([b,s]) => `<div class="stat"><b>${b}</b><span>${s}</span></div>`).join("");
+  $("#src").textContent = DATA.indexer;
+  const ageH = (Date.now() - Date.parse(DATA.generated_utc)) / 3.6e6;
+  if(ageH > 3) $("#stats").insertAdjacentHTML("afterend", `<div class="card" style="border-left:4px solid var(--warn)"><b class="warn">Data is ${Math.floor(ageH)} hours old.</b> The hourly refresh could not read the indexer; the figures below are from the stamp shown above.</div>`);
+  document.querySelectorAll(".seatsN").forEach(e => e.textContent = DATA.seats);
+  document.querySelectorAll("#t th").forEach(th => th.addEventListener("click", () => {
+    const k = th.dataset.k;
+    if(sortKey === k) sortDir = -sortDir; else { sortKey = k; sortDir = (k==="rank"||k==="name") ? 1 : -1; }
+    render();
+  }));
+  ["#fSeated","#fTerms"].forEach(s => $(s).addEventListener("change", render));
+  $("#fName").addEventListener("input", render);
+  $("#lookup").addEventListener("submit", lookup);
+  render();
+  const pre = new URLSearchParams(location.search).get("addr");
+  if(pre){ $("#addr").value = pre; lookup(new Event("submit")); }
+}
+main().catch(e => { $("#t tbody").innerHTML = `<tr><td class="l bad" colspan="10">Could not load data.json: ${esc(e.message)}</td></tr>`; });
+</script>
+</body>
+</html>
